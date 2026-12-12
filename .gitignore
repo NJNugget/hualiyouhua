@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.artifacts/
+.env*
+supabase/.temp/
+.DS_Store
