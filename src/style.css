@@ -437,3 +437,8 @@ p,
 .bubble {
   text-wrap: pretty;
 }
+.choices button,
+.action,
+blockquote {
+  text-wrap: balance;
+}
