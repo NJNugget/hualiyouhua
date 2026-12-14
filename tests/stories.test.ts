@@ -15,6 +15,7 @@ import {
   evaluate,
   guide,
   verdict,
+  verdictInfo,
   status,
   mine,
   theirs,
@@ -105,7 +106,7 @@ test("all 5832 paths with reactions, endings, goals, multi-party scores and real
   assert.equal(count, 5832);
 });
 
-test("upgraded multi-stakeholder stories expose stakes, 4 goals, and multi-party impacts", () => {
+test("upgraded multi-stakeholder stories expose stakes, 4 goals, winnable paths, and process slips", () => {
   for (const id of [9, 12, 31, 32, 33, 34, 35, 36]) {
     const s = story(id);
     const g = guide(s);
@@ -115,11 +116,35 @@ test("upgraded multi-stakeholder stories expose stakes, 4 goals, and multi-party
       g.outcomes.every((o) => Boolean(o.reality)),
       `story ${id} missing reality verification`,
     );
+    const paths: number[][] = [];
+    const walk = (a: number[]) => {
+      if (a.length === 5) {
+        paths.push(a);
+        return;
+      }
+      for (let i = 0; i < options(s, a.length).length; i++) walk([...a, i]);
+    };
+    walk([]);
+    for (let gi = 0; gi < 4; gi++) {
+      let wins = 0;
+      let slips = 0;
+      for (const answers of paths) {
+        const vi = verdictInfo(s, {
+          id,
+          goal: gi as Goal,
+          answers,
+          share: false,
+        })!;
+        if (vi.level === 2) wins++;
+        if (vi.slip) slips++;
+      }
+      assert.ok(wins > 0, `story ${id} goal ${gi} has no winning path`);
+      assert.ok(slips > 0, `story ${id} goal ${gi} has no process slip check`);
+    }
   }
-  // Verify Haoran (#12) tracks 周临 and 行业桌游圈 as well as 浩然 and 你
   const h = evaluate(story(12), {
     id: 12,
-    goal: 1,
+    goal: 2,
     answers: [0, 1, 1, 0, 2],
     share: false,
   });

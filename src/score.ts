@@ -21,10 +21,16 @@ type OutcomeEffect = StepEffect & {
   risk: string;
   reality?: string;
 };
+type GoalCheck = {
+  min?: Record<string, number>;
+  max?: Record<string, number>;
+  slipMsg: string;
+};
 type ReviewEntry = {
   title: string;
   stakes?: string[];
   goals: string[];
+  goalChecks?: (GoalCheck | null)[];
   first: StepEffect[];
   second: StepEffect[];
   outcomes: OutcomeEffect[];
@@ -41,11 +47,46 @@ export const statusDetail = [
   "整体结果与你进入情境前的期待一致",
 ] as const;
 
-export function verdict(s: Story, r: Run) {
+export type VerdictInfo = {
+  level: 0 | 1 | 2;
+  base: 0 | 1 | 2;
+  slip?: string;
+};
+
+export function verdictInfo(s: Story, r: Run): VerdictInfo | undefined {
   if (!validGoal(r.goal) || r.answers.length !== 5) return;
-  const m = guide(s).outcomes[r.answers[4]].match[r.goal];
-  if (m === undefined) return;
-  return m as 0 | 1 | 2;
+  const item = guide(s);
+  const base = item.outcomes[r.answers[4]].match[r.goal];
+  if (base === undefined) return;
+  let level = base as 0 | 1 | 2;
+  let slip: string | undefined;
+  const check = item.goalChecks?.[r.goal];
+  if (check && level > 0) {
+    const bd = evaluate(s, r);
+    const getVal = (k: string) => {
+      const [actor, metric] = k.split(":");
+      return bd.scores.find((x) => x.actor === actor && x.metric === metric)
+        ?.points ?? 50;
+    };
+    const broken: string[] = [];
+    for (const [k, floor] of Object.entries(check.min || {})) {
+      const v = getVal(k);
+      if (v < floor) broken.push(k.replace(":", "·") + "降至 " + v);
+    }
+    for (const [k, cap] of Object.entries(check.max || {})) {
+      const v = getVal(k);
+      if (v > cap) broken.push(k.replace(":", "·") + "升至 " + v);
+    }
+    if (broken.length > 0) {
+      level = (level - 1) as 0 | 1 | 2;
+      slip = check.slipMsg + "（" + broken.join("，") + "）";
+    }
+  }
+  return { level, base: base as 0 | 1 | 2, slip };
+}
+
+export function verdict(s: Story, r: Run) {
+  return verdictInfo(s, r)?.level;
 }
 
 export const mine = [

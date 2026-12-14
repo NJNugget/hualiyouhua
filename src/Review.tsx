@@ -12,6 +12,7 @@ import {
   tone,
   validGoal,
   verdict,
+  verdictInfo,
   type Change,
   type Breakdown,
   type Round,
@@ -98,9 +99,9 @@ export function GoalPicker({
       <div className="bubble">
         <Emphasize text={s.open} names={names} />
       </div>
-      <h3>开始前，你最看重什么结果？</h3>
+      <h3>评估完利弊，这次你打算怎么布局？</h3>
       <p className="hint">
-        除了眼前的关系，也把资源机会、旁人眼光、穿小鞋风险或你现有的其他关系一并纳入考量。答完后会对照这份期待复盘，选项不会改变人物反应。
+        这里没有道德标准答案。先选一个你判断最利于自身发展的目的，接下来每一步的措辞都会检验：在这个目的下，你会不会说错话、暴露破绽或丢掉筹码。
       </p>
       <div className="choices goals">
         {item.goals.map((g, i) => (
@@ -285,7 +286,8 @@ function Alternative({ s, r }: { s: Story; r: Run }) {
       : { ...r, answers: r.answers.slice(0, 4).concat(compare) };
   const item = guide(s);
   const names = storyNames(s);
-  const match = alt && verdict(s, alt);
+  const info = alt && verdictInfo(s, alt);
+  const match = info?.level;
   return (
     <details className="compare">
       <summary>如果最后换个回应呢？</summary>
@@ -308,8 +310,16 @@ function Alternative({ s, r }: { s: Story; r: Run }) {
         <div className="altResult" role="status">
           {match !== undefined && (
             <div className={"altHead match-" + match}>
-              <span>同一个期待</span>
+              <span>同一个布局</span>
               <strong>{status[match]}</strong>
+            </div>
+          )}
+          {info?.slip && (
+            <div className="slipAlert compact">
+              <b>过程失分</b>
+              <span>
+                <Emphasize text={info.slip} names={names} />
+              </span>
             </div>
           )}
           <p>
@@ -350,7 +360,8 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
   const k = r.answers[4];
   const end = item.outcomes[k];
   const data = evaluate(s, r);
-  const match = verdict(s, r);
+  const info = verdictInfo(s, r);
+  const match = info?.level;
   const goalText = validGoal(r.goal) ? item.goals[r.goal] : undefined;
   const topMoves = data.scores
     .filter((x) => x.points !== 50)
@@ -385,6 +396,14 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
         )}
         {match !== undefined && (
           <p className="matchDesc">{statusDetail[match]}</p>
+        )}
+        {info?.slip && (
+          <div className="slipAlert" role="note">
+            <b>过程说错话扣分</b>
+            <span>
+              <Emphasize text={info.slip} names={names} />
+            </span>
+          </div>
         )}
         {topMoves.length > 0 && (
           <div className="highlightMetrics" aria-label="关键维度变化">
