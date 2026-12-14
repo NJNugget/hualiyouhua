@@ -81,11 +81,15 @@ export type Score = {
   points: number;
   moves: Change[];
 };
+export type OtherNote = {
+  name: string;
+  reason: string;
+};
 export type Round = {
   step: number;
   reason: string;
   moves: Change[];
-  others: string[];
+  others: OtherNote[];
   private: boolean;
 };
 export type Breakdown = {
@@ -241,10 +245,11 @@ export function evaluate(s: Story, r: Run): Breakdown {
       ...(effect.other ? [effect.other] : []),
       ...(effect.others || []),
     ];
-    const others: string[] = [];
+    const others: OtherNote[] = [];
     for (const o of extraList) {
       change(o.name, o.metric, o.by, o.reason);
-      if (!others.includes(o.reason)) others.push(o.reason);
+      if (!others.some((x) => x.name === o.name && x.reason === o.reason))
+        others.push({ name: o.name, reason: o.reason });
     }
 
     return {
@@ -263,4 +268,26 @@ export function evaluate(s: Story, r: Run): Breakdown {
     unseen: (item.unseen || []).filter((name) => !actors.includes(name)),
     activeOptional,
   };
+}
+
+export function storyNames(s: Story): string[] {
+  const item = guide(s);
+  const raw = new Set<string>();
+  const push = (name?: string) => {
+    if (!name || name === "你") return;
+    const base = name.split("（")[0].trim();
+    if (base.length >= 2) raw.add(base);
+    if (name.length >= 2) raw.add(name);
+  };
+  push(s.who);
+  push(s.secondWho);
+  for (const ex of s.extra || []) push(ex[0]);
+  for (const u of item.unseen || []) push(u);
+  for (const list of [item.first, item.second, item.outcomes]) {
+    for (const eff of list) {
+      if (eff.other) push(eff.other.name);
+      for (const o of eff.others || []) push(o.name);
+    }
+  }
+  return [...raw].sort((a, b) => b.length - a.length);
 }

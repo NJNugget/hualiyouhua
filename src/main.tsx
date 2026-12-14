@@ -20,8 +20,9 @@ import {
   validGoal,
 } from "./engine";
 import { online, submit, stop } from "./feedback";
-import { guide, status, verdict } from "./score";
+import { guide, status, storyNames, verdict } from "./score";
 import {
+  Emphasize,
   GoalPicker,
   GoalLine,
   StepNote,
@@ -273,14 +274,19 @@ function App() {
     );
   };
   const pickingGoal = i === 0 && !validGoal(run.goal);
+  const names = storyNames(s);
   const first = s.first[a[1]],
     second = s.second[a[3]];
   const ans = (k: number) => options(s, k)[a[k]];
   const pair = (text: string, reply: string, name: string) => (
     <>
-      <div className="bubble me">{text}</div>
-      <small>{name}</small>
-      <div className="bubble">{reply}</div>
+      <div className="bubble me">
+        <Emphasize text={text} names={names} />
+      </div>
+      <div className="speaker">{name}</div>
+      <div className="bubble">
+        <Emphasize text={reply} names={names} />
+      </div>
     </>
   );
   const trail = (
@@ -463,12 +469,19 @@ function App() {
               <GoalLine s={s} r={run} />
               {i < 2 ? (
                 <>
-                  <div className="context">{s.setup}</div>
-                  <small>{s.who}</small>
-                  <div className="bubble">{s.open}</div>
+                  <div className="context">
+                    <Emphasize text={s.setup} names={names} />
+                  </div>
+                  <div className="speaker">{s.who}</div>
+                  <div className="bubble">
+                    <Emphasize text={s.open} names={names} />
+                  </div>
                   {i === 1 && (
                     <>
-                      <small>你刚才选了「{ans(0)}」</small>
+                      <div className="pickedNote">
+                        <span>你刚才选了</span>
+                        <b>「{ans(0)}」</b>
+                      </div>
                       <StepNote s={s} run={run} />
                     </>
                   )}
@@ -477,10 +490,15 @@ function App() {
                 <>
                   {pair(first[0], first[1], s.who)}
                   {i === 2 && <StepNote s={s} run={run} />}
-                  <div className="context">{s.turn}</div>
+                  <div className="context">
+                    <Emphasize text={s.turn} names={names} />
+                  </div>
                   {i === 3 && (
                     <>
-                      <small>你刚才选了「{ans(2)}」</small>
+                      <div className="pickedNote">
+                        <span>你刚才选了</span>
+                        <b>「{ans(2)}」</b>
+                      </div>
                       <StepNote s={s} run={run} />
                     </>
                   )}
@@ -489,7 +507,9 @@ function App() {
                 <>
                   {pair(second[0], second[1], s.secondWho || s.who)}
                   <StepNote s={s} run={run} />
-                  <div className="context">{s.last}</div>
+                  <div className="context">
+                    <Emphasize text={s.last} names={names} />
+                  </div>
                 </>
               )}
               <h3>{i === 0 ? s.question : titles[i]}</h3>
@@ -554,7 +574,9 @@ function App() {
           </div>
           <div className="content fade" key={who}>
             <h2>{quote.slice(0, clip)}</h2>
-            <p>{quote.slice(clip)}</p>
+            <p>
+              <Emphasize text={quote.slice(clip)} names={names} />
+            </p>
             <small>这是故事中角色的独白。现实中仍需核实对方的意图。</small>
             <Button onClick={() => go("analysis")}>看逐句解析</Button>
           </div>
@@ -565,9 +587,13 @@ function App() {
           {header("逐句解析", "voice")}
           <div className="content analysis">
             <blockquote>{s.open}</blockquote>
-            <p>{s.notes[0]}</p>
+            <p>
+              <Emphasize text={s.notes[0]} names={names} />
+            </p>
             <blockquote>{s.turn}</blockquote>
-            <p>{s.notes[1]}</p>
+            <p>
+              <Emphasize text={s.notes[1]} names={names} />
+            </p>
             <section>
               <h3>回到你当时的判断</h3>
               <p>你最初选了「{ans(0)}」</p>

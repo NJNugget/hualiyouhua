@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { story, options, type Story, type Run, type Goal } from "./engine";
 import {
   basis,
@@ -8,6 +8,7 @@ import {
   signed,
   status,
   statusDetail,
+  storyNames,
   tone,
   validGoal,
   verdict,
@@ -17,6 +18,58 @@ import {
 } from "./score";
 import "./review.css";
 
+function escapeReg(str: string) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+export function Emphasize({
+  text,
+  names,
+}: {
+  text: string;
+  names: string[];
+}) {
+  if (!text) return null;
+  const parts = ["「[^」]+」", ...names.map(escapeReg)];
+  const re = new RegExp("(" + parts.join("|") + ")", "g");
+  const chunks = text.split(re);
+  return (
+    <>
+      {chunks.map((chunk, idx) => {
+        if (!chunk) return null;
+        if (chunk.startsWith("「") && chunk.endsWith("」")) {
+          return (
+            <strong className="hlQuote" key={idx}>
+              {chunk}
+            </strong>
+          );
+        }
+        if (names.includes(chunk)) {
+          return (
+            <mark className="hlName" key={idx}>
+              {chunk}
+            </mark>
+          );
+        }
+        return <Fragment key={idx}>{chunk}</Fragment>;
+      })}
+    </>
+  );
+}
+
+function StakeChip({ text }: { text: string }) {
+  const idx = text.indexOf("（");
+  if (idx > 0 && text.endsWith("）")) {
+    return (
+      <span className="stakeChip">
+        <b>{text.slice(0, idx)}</b>
+        <i>{text.slice(idx)}</i>
+      </span>
+    );
+  }
+  return <span className="stakeChip">{text}</span>;
+}
+
 export function GoalPicker({
   s,
   onChoose,
@@ -25,21 +78,26 @@ export function GoalPicker({
   onChoose: (goal: Goal) => void;
 }) {
   const item = guide(s);
+  const names = storyNames(s);
   return (
     <div className="content fade">
-      <div className="context">{s.setup}</div>
+      <div className="context">
+        <Emphasize text={s.setup} names={names} />
+      </div>
       {item.stakes && item.stakes.length > 0 && (
         <div className="stakesBox" aria-label="本场牵涉方与考量">
           <div className="kicker">本场牵涉 · 不只是 1 对 1</div>
           <div className="stakeTags">
             {item.stakes.map((st) => (
-              <span key={st}>{st}</span>
+              <StakeChip key={st} text={st} />
             ))}
           </div>
         </div>
       )}
-      <small>{s.who}</small>
-      <div className="bubble">{s.open}</div>
+      <div className="speaker">{s.who}</div>
+      <div className="bubble">
+        <Emphasize text={s.open} names={names} />
+      </div>
       <h3>开始前，你最看重什么结果？</h3>
       <p className="hint">
         除了眼前的关系，也把资源机会、旁人眼光、穿小鞋风险或你现有的其他关系一并纳入考量。答完后会对照这份期待复盘，选项不会改变人物反应。
@@ -48,7 +106,9 @@ export function GoalPicker({
         {item.goals.map((g, i) => (
           <button key={i} onClick={() => onChoose(i as Goal)}>
             <em>0{i + 1}</em>
-            <span>{g}</span>
+            <span>
+              <Emphasize text={g} names={names} />
+            </span>
           </button>
         ))}
       </div>
@@ -71,25 +131,33 @@ function Delta({ d }: { d: Change }) {
   return <span className={"delta " + tone(d.metric, d.by)}>{signed(d.by)}</span>;
 }
 
-function Movement({ round }: { round: Round }) {
+function Movement({ round, names }: { round: Round; names: string[] }) {
   return (
     <div className="movement">
       {round.moves.map((d) => (
         <div className="scoreline" key={d.actor + d.metric}>
           <span className="scoreLabel">
-            {d.actor} · {d.metric}
+            <span className={"actorTag" + (d.actor === "你" ? " self" : "")}>
+              {d.actor}
+            </span>
+            <span className="metricLabel">{d.metric}</span>
           </span>
           <span className="scoreVal">
-            <span className="before">{d.from} → </span>
+            <span className="before">{d.from} →</span>
             <strong>{d.to}</strong>
             <Delta d={d} />
           </span>
         </div>
       ))}
-      <p>{round.reason}</p>
+      <p>
+        <Emphasize text={round.reason} names={names} />
+      </p>
       {round.others.map((note, idx) => (
         <p className="otherNote" key={idx}>
-          {note}
+          <span className="actorTag">{note.name}</span>
+          <span>
+            <Emphasize text={note.reason} names={names} />
+          </span>
         </p>
       ))}
     </div>
@@ -98,9 +166,11 @@ function Movement({ round }: { round: Round }) {
 
 function Ledger({
   data,
+  names,
   end = false,
 }: {
   data: Breakdown;
+  names: string[];
   end?: boolean;
 }) {
   return (
@@ -108,8 +178,10 @@ function Ledger({
       {data.actors.map((actor) => (
         <div className="actorGroup" key={actor}>
           <h4>
-            {actor}
-            {actor === "你" ? "的状态" : "对你的态度"}
+            <span className={"actorHead" + (actor === "你" ? " self" : "")}>
+              {actor}
+            </span>
+            <span>{actor === "你" ? "的状态" : "对你的态度"}</span>
           </h4>
           {data.scores
             .filter(
@@ -147,7 +219,9 @@ function Ledger({
                           {stepNames[d.step]}　{d.from} → {d.to}（
                           {signed(d.by)}）
                         </b>
-                        <p>{d.why}</p>
+                        <p>
+                          <Emphasize text={d.why} names={names} />
+                        </p>
                       </div>
                     ))}
                     {!moves.length && (
@@ -174,15 +248,16 @@ function Ledger({
 export function StepNote({ s, run }: { s: Story; run: Run }) {
   const data = evaluate(s, run);
   const last = data.rounds.at(-1)!;
+  const names = storyNames(s);
   return (
     <aside className="stepNote" aria-label="本次分数变化">
       <div className="kicker">
         {last.private ? "你的判断 · 对方尚不知情" : "这句话带来的变化"}
       </div>
-      <Movement round={last} />
+      <Movement round={last} names={names} />
       <details className="allScores">
         <summary>查看各方累计分</summary>
-        <Ledger data={data} />
+        <Ledger data={data} names={names} />
       </details>
     </aside>
   );
@@ -190,10 +265,13 @@ export function StepNote({ s, run }: { s: Story; run: Run }) {
 
 export function GoalLine({ s, r }: { s: Story; r: Run }) {
   const g = validGoal(r.goal) ? guide(s).goals[r.goal] : undefined;
+  const names = storyNames(s);
   return g ? (
     <div className="goalLine">
       <em>本篇期待</em>
-      <span>{g}</span>
+      <span>
+        <Emphasize text={g} names={names} />
+      </span>
     </div>
   ) : null;
 }
@@ -206,6 +284,7 @@ function Alternative({ s, r }: { s: Story; r: Run }) {
       ? undefined
       : { ...r, answers: r.answers.slice(0, 4).concat(compare) };
   const item = guide(s);
+  const names = storyNames(s);
   const match = alt && verdict(s, alt);
   return (
     <details className="compare">
@@ -233,22 +312,30 @@ function Alternative({ s, r }: { s: Story; r: Run }) {
               <strong>{status[match]}</strong>
             </div>
           )}
-          <p>{s.ends[compare][1]}</p>
-          <Movement round={evaluate(s, alt).rounds[4]} />
+          <p>
+            <Emphasize text={s.ends[compare][1]} names={names} />
+          </p>
+          <Movement round={evaluate(s, alt).rounds[4]} names={names} />
           {item.outcomes[compare].reality && (
             <div className="realityCard compact">
               <span>局势与机会核验</span>
-              <p>{item.outcomes[compare].reality}</p>
+              <p>
+                <Emphasize text={item.outcomes[compare].reality!} names={names} />
+              </p>
             </div>
           )}
           <div className="future compact">
             <div className="futureCard gain">
               <span>日后的益处</span>
-              <p>{item.outcomes[compare].gain}</p>
+              <p>
+                <Emphasize text={item.outcomes[compare].gain} names={names} />
+              </p>
             </div>
             <div className="futureCard risk">
               <span>后续的风险</span>
-              <p>{item.outcomes[compare].risk}</p>
+              <p>
+                <Emphasize text={item.outcomes[compare].risk} names={names} />
+              </p>
             </div>
           </div>
         </div>
@@ -259,6 +346,7 @@ function Alternative({ s, r }: { s: Story; r: Run }) {
 
 export function Outcome({ s, r }: { s: Story; r: Run }) {
   const item = guide(s);
+  const names = storyNames(s);
   const k = r.answers[4];
   const end = item.outcomes[k];
   const data = evaluate(s, r);
@@ -289,8 +377,10 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
         <h2>{match === undefined ? "这次的结果" : status[match]}</h2>
         {goalText && (
           <p className="goalEcho">
-            <span>你的期待</span>
-            {goalText}
+            <span className="goalTag">你的期待</span>
+            <span>
+              <Emphasize text={goalText} names={names} />
+            </span>
           </p>
         )}
         {match !== undefined && (
@@ -300,9 +390,14 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
           <div className="highlightMetrics" aria-label="关键维度变化">
             {topMoves.map((x) => (
               <div className="metricChip" key={x.actor + x.metric}>
-                <span>
-                  {x.actor} · {x.metric}
-                </span>
+                <div className="chipHead">
+                  <span
+                    className={"actorTag" + (x.actor === "你" ? " self" : "")}
+                  >
+                    {x.actor}
+                  </span>
+                  <span className="chipMetric">{x.metric}</span>
+                </div>
                 <b>
                   {x.points}
                   <i className={"delta " + tone(x.metric, x.points - 50)}>
@@ -317,16 +412,20 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
 
       <h3>实际发生了什么？</h3>
       <blockquote>{s.ends[k][0]}</blockquote>
-      <p>{s.ends[k][1]}</p>
+      <p>
+        <Emphasize text={s.ends[k][1]} names={names} />
+      </p>
       <div className="finalImpact">
         <div className="kicker">最后一步的影响</div>
-        <Movement round={data.rounds[4]} />
+        <Movement round={data.rounds[4]} names={names} />
       </div>
 
       {end.reality && (
         <div className="realityCard">
           <span>局势与机会核验</span>
-          <p>{end.reality}</p>
+          <p>
+            <Emphasize text={end.reality} names={names} />
+          </p>
         </div>
       )}
 
@@ -335,21 +434,25 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
         <div className="futureGrid">
           <div className="futureCard gain">
             <span>日后的益处</span>
-            <p>{end.gain}</p>
+            <p>
+              <Emphasize text={end.gain} names={names} />
+            </p>
           </div>
           <div className="futureCard risk">
             <span>后续的风险</span>
-            <p>{end.risk}</p>
+            <p>
+              <Emphasize text={end.risk} names={names} />
+            </p>
           </div>
         </div>
       </section>
 
       <section>
         <h3>各方最终分数</h3>
-        <small>
+        <small className="sectionHint">
           点开任一项，回看每一步的加减原因。期待对照看实际结局，分数记录整段过程。
         </small>
-        <Ledger data={data} end />
+        <Ledger data={data} names={names} end />
       </section>
 
       <Alternative s={s} r={r} />
@@ -359,6 +462,7 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
 
 export function ReviewHistory({ s, r }: { s: Story; r: Run }) {
   const data = evaluate(s, r);
+  const names = storyNames(s);
   return (
     <details className="timeline">
       <summary>逐步回看选择与分数变化</summary>
@@ -368,15 +472,17 @@ export function ReviewHistory({ s, r }: { s: Story; r: Run }) {
           <b>{options(s, round.step)[r.answers[round.step]]}</b>
           {round.step === 1 && (
             <p className="replyQuote">
-              {s.who}：“{s.first[r.answers[1]][1]}”
+              <span className="actorTag">{s.who}</span>“
+              <Emphasize text={s.first[r.answers[1]][1]} names={names} />”
             </p>
           )}
           {round.step === 3 && (
             <p className="replyQuote">
-              {s.secondWho || s.who}：“{s.second[r.answers[3]][1]}”
+              <span className="actorTag">{s.secondWho || s.who}</span>“
+              <Emphasize text={s.second[r.answers[3]][1]} names={names} />”
             </p>
           )}
-          <Movement round={round} />
+          <Movement round={round} names={names} />
         </section>
       ))}
     </details>
