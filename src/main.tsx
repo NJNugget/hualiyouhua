@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, type ReactNode } from "react";
 import {
   type Save,
   type Run,
+  type Goal,
   read,
   fresh,
   story,
@@ -14,8 +15,18 @@ import {
   checkpoint,
   summary,
   shuffle,
+  validGoal,
 } from "./engine";
 import { online, submit, stop } from "./feedback";
+import { guide, status, verdict } from "./score";
+import {
+  GoalPicker,
+  GoalLine,
+  StepNote,
+  Outcome,
+  ReviewHistory,
+  StageResult,
+} from "./Review";
 import cover from "./images/cover.jpg";
 import "./style.css";
 
@@ -95,6 +106,7 @@ function App() {
     [volatile, warn] = useState(false),
     [confirm, setConfirm] = useState(false);
   const [did, setDid] = useState(1),
+    [dgoal, setDgoal] = useState<Goal>(0),
     [path, setPath] = useState([0, 0, 0, 0, 0]);
   const h = save.history,
     n = h.length,
@@ -112,7 +124,7 @@ function App() {
     window.scrollTo(0, 0);
     head.current?.focus({ preventScroll: true });
     setConfirm(false);
-  }, [page, i, run.id]);
+  }, [page, i, run.id, run.goal]);
   useEffect(() => {
     function change(e: StorageEvent) {
       if (e.key === key) {
@@ -161,6 +173,11 @@ function App() {
       showReport(stage - 1);
       go("report");
     } else start();
+  }
+  function chooseGoal(goal: Goal) {
+    const result = { ...run, goal };
+    setRun(result);
+    if (!retry) update(checkpoint(save, result));
   }
   function pick(x: number) {
     const result = { ...run, answers: [...a, x] };
@@ -215,7 +232,10 @@ function App() {
   );
   const finishRow = (
     <div className="row">
-      <Button light onClick={() => jump({ ...run, answers: [] }, "quiz")}>
+      <Button
+        light
+        onClick={() => jump({ id: run.id, answers: [], share: false }, "quiz")}
+      >
         换个回答
       </Button>
       <Button onClick={() => (debug ? go("debug") : next())}>
@@ -229,16 +249,22 @@ function App() {
       </Button>
     </div>
   );
-  const record = (r: Run, j: number) => (
-    <button key={j} className="line" onClick={() => jump(r, "end")}>
-      <em>{pad(j + 1)}</em>
-      <b>{story(r.id).title}</b>
-      <Icon name="next" />
-    </button>
-  );
+  const record = (r: Run, j: number) => {
+    const m = verdict(story(r.id), r);
+    return (
+      <button key={j} className="line" onClick={() => jump(r, "end")}>
+        <em>{pad(j + 1)}</em>
+        <b>{story(r.id).title}</b>
+        {m !== undefined && (
+          <span className={"lineBadge match-" + m}>{status[m]}</span>
+        )}
+        <Icon name="next" />
+      </button>
+    );
+  };
+  const pickingGoal = i === 0 && !validGoal(run.goal);
   const first = s.first[a[1]],
-    second = s.second[a[3]],
-    ending = s.ends[a[4]];
+    second = s.second[a[3]];
   const ans = (k: number) => options(s, k)[a[k]];
   const pair = (text: string, reply: string, name: string) => (
     <>
@@ -317,7 +343,7 @@ function App() {
             <p>
               {active
                 ? story(active.id).setup
-                : "走进一段对话，选出你的回应。故事结束，再听听每个人没说出口的话。"}
+                : "走进一段对话，先写下你的期待，再选出回应。实时看各方分数的变化，结局对照你的期待与日后风险。"}
             </p>
             <Button onClick={() => start()}>
               {active ? "接着读" : n ? "再抽一篇" : "随机抽一篇"}{" "}
@@ -364,43 +390,67 @@ function App() {
       )}
       {page === "quiz" && (
         <>
-          {header(s.title, "home", (retry ? "重玩 " : "") + (i + 1) + "/5")}
-          <div key={s.id + "-" + i} className="content fade">
-            {i < 2 ? (
-              <>
-                <div className="context">{s.setup}</div>
-                <small>{s.who}</small>
-                <div className="bubble">{s.open}</div>
-              </>
-            ) : i < 4 ? (
-              <>
-                {pair(first[0], first[1], s.who)}
-                <div className="context">{s.turn}</div>
-              </>
-            ) : (
-              <>
-                {pair(second[0], second[1], s.secondWho || s.who)}
-                <div className="context">{s.last}</div>
-              </>
-            )}
-            {i === 1 || i === 3 ? (
-              <small>你刚才选了「{ans(i - 1)}」</small>
-            ) : null}
-            <h3>{i === 0 ? s.question : titles[i]}</h3>
-            <Choices key={s.id + "-" + i} texts={options(s, i)} pick={pick} />
-            {i > 0 && trail}
-            {run.share && !retry && save.mode === "share" && (
-              <>
-                <button
-                  className="link"
-                  onClick={() => void submit(run, true).then(say)}
-                >
-                  向作者报告此处卡住（只发题号）
-                </button>
-                <small role="status">{msg}</small>
-              </>
-            )}
-          </div>
+          {header(
+            s.title,
+            "home",
+            (retry ? "重玩 " : "") + (pickingGoal ? "期待" : i + 1 + "/5"),
+          )}
+          {pickingGoal ? (
+            <GoalPicker s={s} onChoose={chooseGoal} />
+          ) : (
+            <div key={s.id + "-" + i} className="content fade">
+              <GoalLine s={s} r={run} />
+              {i < 2 ? (
+                <>
+                  <div className="context">{s.setup}</div>
+                  <small>{s.who}</small>
+                  <div className="bubble">{s.open}</div>
+                  {i === 1 && (
+                    <>
+                      <small>你刚才选了「{ans(0)}」</small>
+                      <StepNote s={s} run={run} />
+                    </>
+                  )}
+                </>
+              ) : i < 4 ? (
+                <>
+                  {pair(first[0], first[1], s.who)}
+                  {i === 2 && <StepNote s={s} run={run} />}
+                  <div className="context">{s.turn}</div>
+                  {i === 3 && (
+                    <>
+                      <small>你刚才选了「{ans(2)}」</small>
+                      <StepNote s={s} run={run} />
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  {pair(second[0], second[1], s.secondWho || s.who)}
+                  <StepNote s={s} run={run} />
+                  <div className="context">{s.last}</div>
+                </>
+              )}
+              <h3>{i === 0 ? s.question : titles[i]}</h3>
+              <Choices
+                key={s.id + "-" + i}
+                texts={options(s, i)}
+                pick={pick}
+              />
+              {i > 0 && trail}
+              {run.share && !retry && save.mode === "share" && (
+                <>
+                  <button
+                    className="link"
+                    onClick={() => void submit(run, true).then(say)}
+                  >
+                    向作者报告此处卡住（只发题号）
+                  </button>
+                  <small role="status">{msg}</small>
+                </>
+              )}
+            </div>
+          )}
         </>
       )}
       {page === "end" && (
@@ -412,9 +462,7 @@ function App() {
               {retry ? "回看故事" : "已完成第 " + n + " 篇"}　·　
               {categories[s.category]}
             </small>
-            <h3>你选择了</h3>
-            <blockquote>{ending[0]}</blockquote>
-            <p>{ending[1]}</p>
+            <Outcome s={s} r={run} />
             <Button
               onClick={() => {
                 select(0);
@@ -424,7 +472,7 @@ function App() {
               没说出口的话 <Icon name="arrow" />
             </Button>
             <small role="status">{msg}</small>
-            {trail}
+            <ReviewHistory s={s} r={run} />
           </div>
         </>
       )}
@@ -475,7 +523,7 @@ function App() {
               <h3>{a[3] === 1 ? "可以保留的说法" : "换个说法"}</h3>
               <p>{s.second[1][0]}</p>
             </section>
-            {trail}
+            <ReviewHistory s={s} r={run} />
             {finishRow}
           </div>
         </>
@@ -526,6 +574,7 @@ function App() {
             <p>
               只回顾这四篇的第一次选择。角色的想法和你的回答，都不能替现实中的人下结论。
             </p>
+            <StageResult group={group} />
             {summary(group).map(([title, stat, tip, example]) => (
               <section key={title}>
                 <h3>{title}</h3>
@@ -628,13 +677,39 @@ function App() {
               </option>
             ))}
           </select>
+          <section>
+            <button
+              className="link"
+              onClick={() =>
+                jump({ id: did, answers: [], share: false }, "quiz")
+              }
+            >
+              跳至 0 · 选择本篇期待
+            </button>
+            <select
+              aria-label="本篇期待"
+              value={dgoal}
+              onChange={(e) => setDgoal(Number(e.target.value) as Goal)}
+            >
+              {guide(story(did)).goals.map((g, j) => (
+                <option key={j} value={j}>
+                  {g}
+                </option>
+              ))}
+            </select>
+          </section>
           {path.map((v, k) => (
             <section key={k}>
               <button
                 className="link"
                 onClick={() =>
                   jump(
-                    { id: did, answers: path.slice(0, k), share: false },
+                    {
+                      id: did,
+                      goal: dgoal,
+                      answers: path.slice(0, k),
+                      share: false,
+                    },
                     "quiz",
                   )
                 }
@@ -664,7 +739,12 @@ function App() {
               key={k}
               onClick={() =>
                 jump(
-                  { id: did, answers: [...path.slice(0, 4), k], share: false },
+                  {
+                    id: did,
+                    goal: dgoal,
+                    answers: [...path.slice(0, 4), k],
+                    share: false,
+                  },
                   "end",
                 )
               }

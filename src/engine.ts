@@ -18,7 +18,15 @@ export const titles = [
   "现在，你会怎么做？",
 ];
 export const story = (id: number) => bank[id - 1];
-export type Run = { id: number; answers: number[]; share: boolean };
+export type Goal = 0 | 1 | 2;
+export const validGoal = (x: unknown): x is Goal =>
+  x === 0 || x === 1 || x === 2;
+export type Run = {
+  id: number;
+  answers: number[];
+  share: boolean;
+  goal?: Goal;
+};
 export type Save = {
   deck: number[];
   history: Run[];
@@ -79,6 +87,7 @@ export function read(): Save {
     const valid = (r: Run) =>
       Number.isInteger(r.id) &&
       story(r.id) &&
+      (r.goal === undefined || validGoal(r.goal)) &&
       Array.isArray(r.answers) &&
       r.answers.every(
         (x, i) => Number.isInteger(x) && !!options(story(r.id), i)?.[x],

@@ -4,6 +4,7 @@ import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { mkdirSync } from "node:fs";
 import assert from "node:assert/strict";
+
 mkdirSync(".artifacts", { recursive: true });
 const url = pathToFileURL(resolve("dist/话里有话.html")).href;
 const server = await createServer({
@@ -11,6 +12,7 @@ const server = await createServer({
   server: { host: "127.0.0.1", port: 5151, strictPort: true },
 });
 await server.listen();
+
 try {
   for (const engine of [chromium, webkit]) {
     const name = engine.name();
@@ -56,14 +58,33 @@ try {
       await p.setViewportSize({ width: 390, height: 844 });
       await btn("随机抽一篇");
       for (let j = 0; j < 4; j++) {
+        // Step 0: pick expected goal before Q1
+        await fits();
+        if (!j) await capture("goal");
+        await p.locator(".choices.goals button").first().click();
+
         for (let i = 0; i < 5; i++) {
           await fits();
-          if (!j && i === 1) {
+          if (!j && i === 2) {
+            // Capture spoken reply + StepNote score feedback
+            await p.locator(".stepNote").waitFor();
             await capture("question");
             await p.reload();
             await btn("接着读");
+            await p.locator(".stepNote").waitFor();
           }
           await p.locator(".choices button").first().click();
+        }
+        // End screen: highlighted verdict, gains/risks, ledger, alternative
+        await p.locator(".outcome .highlight").waitFor();
+        await p.locator(".futureCard.gain").waitFor();
+        await p.locator(".futureCard.risk").waitFor();
+        await fits();
+        if (!j) {
+          await p.locator(".compare summary").click();
+          await p.locator(".altButtons button").first().click();
+          await p.locator(".altResult").waitFor();
+          await capture("outcome");
         }
         await btn("没说出口的话");
         if (!j) await capture("voices");
@@ -72,31 +93,42 @@ try {
         if (!j) await capture("analysis");
         await btn(j === 3 ? "查看阶段报告" : "再抽一篇");
       }
+      await p.locator(".stage").waitFor();
       await capture("report");
       await fits();
       await btn("回首页");
       await btn("历史与报告");
       assert.equal(await p.locator(".line").count(), 5);
       await p.locator(".line").last().click();
+      await p.locator(".outcome .highlight").waitFor();
       await btn("没说出口的话");
       await btn("看逐句解析");
       await btn("换个回答");
+      // Replay starts from GoalPicker again
+      await p.locator(".choices.goals button").last().click();
       for (let i = 0; i < 5; i++)
         await p.locator(".choices button").last().click();
+      await p.locator(".outcome .highlight").waitFor();
       await btn("返回");
       await btn("历史与报告");
       assert.equal(await p.locator(".line").count(), 5);
       assert.deepEqual(requests, []);
+
+      // Debug mode
       await p.goto("about:blank");
       await p.goto(url + "#debug");
       await p.getByLabel("指定故事").selectOption("31");
+      await p.getByLabel("本篇期待").selectOption("2");
       await p.getByText("跳至 4", { exact: false }).click();
       await p.locator(".choices button").first().click();
       await p.locator(".choices button").first().click();
+      await p.locator(".outcome .highlight").waitFor();
       await btn("没说出口的话");
       await btn("妻子");
       await btn("小雨");
-      console.log(name, "offline, stage, replay, debug OK");
+      console.log(name, "offline, goal, scores, stage, replay, debug OK");
+
+      // Feedback opt-in/opt-out/failure tests
       await p.unrouteAll();
       await p.context().setOffline(false);
       const sent = [];
@@ -108,12 +140,16 @@ try {
         });
       });
       await p.goto("http://127.0.0.1:5151/");
+      const pickGoal = async () => {
+        await p.locator(".choices.goals button").first().click();
+      };
       const answer = async (count = 5) => {
         for (let i = 0; i < count; i++)
           await p.locator(".choices button").first().click();
       };
       await btn("随机抽一篇");
       await btn("仅在本机体验");
+      await pickGoal();
       await answer();
       await btn("返回");
       assert.equal(sent.length, 0);
@@ -121,6 +157,7 @@ try {
       await btn("从下一篇起参与反馈");
       await btn("返回");
       await btn("再抽一篇");
+      await pickGoal();
       await answer(1);
       await btn("向作者报告此处卡住（只发题号）");
       await p.getByText("已报告当前节点", { exact: false }).waitFor();
@@ -134,12 +171,15 @@ try {
       assert.ok(!sent[0].answers);
       assert.deepEqual(sent[1].answers, save.history[1].answers);
       assert.equal(sent[1].story, save.history[1].id);
+      assert.equal(save.history[1].goal, 0);
       await btn("返回");
       await btn("再抽一篇");
+      await pickGoal();
       await answer();
       await p.getByText("未确认提交成功", { exact: false }).waitFor();
       await btn("返回");
       await btn("再抽一篇");
+      await pickGoal();
       await answer(2);
       await btn("返回");
       await btn("反馈设置");
