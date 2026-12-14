@@ -811,6 +811,56 @@
   margin-left: 4px;
 }
 
+/* Curated Offline Featured List */
+.featuredList {
+  margin: 22px 0 6px;
+  padding-top: 16px;
+  border-top: 1px solid var(--hair);
+}
+
+.featuredItem {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  text-align: left;
+  padding: 13px 4px;
+  border-bottom: 1px solid #ebe8e5;
+}
+
+.featuredItem:hover {
+  background: #fbefef;
+}
+
+.featuredItem em {
+  font: 19px Georgia, serif;
+  color: var(--red);
+  flex-shrink: 0;
+}
+
+.featuredBody {
+  flex: 1;
+  min-width: 0;
+}
+
+.featuredBody b {
+  display: block;
+  font-size: 18px;
+  line-height: 1.4;
+}
+
+.featuredBody small {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: #6b6562;
+  margin-top: 2px;
+}
+
+.featuredItem svg {
+  flex-shrink: 0;
+  color: #8c8682;
+}
+
 @media (max-width: 360px) {
   .actorGroup summary {
     grid-template-columns: 78px 1fr 26px 40px 10px;

@@ -10,6 +10,8 @@ import {
   categories,
   titles,
   bank,
+  featured,
+  special,
   key,
   options,
   checkpoint,
@@ -143,6 +145,14 @@ function App() {
     } catch {
       warn(true);
     }
+  }
+  function startStory(id: number) {
+    const r: Run = { id, answers: [], share: false };
+    setRetry(false);
+    setRun(r);
+    say("");
+    update({ ...save, active: r });
+    go("quiz");
   }
   function start(mode = save.mode) {
     if (!mode && online && !debug) {
@@ -323,10 +333,18 @@ function App() {
           />
           <div className="homeText">
             <div className="eyeline">
-              <span>{active ? "未完的故事" : "随机故事"}</span>
               <span>
-                {n === 0 && !active ? "共 36 篇" : "已读 " + n + " 篇"}　·　每篇
-                3–5 分钟
+                {special
+                  ? "情感与多方关系试玩"
+                  : active
+                    ? "未完的故事"
+                    : "随机故事"}
+              </span>
+              <span>
+                {special
+                  ? "精选 " + featured.length + " 篇　·　离线专版"
+                  : (n === 0 && !active ? "共 36 篇" : "已读 " + n + " 篇") +
+                    "　·　每篇 3–5 分钟"}
               </span>
             </div>
             <h2>
@@ -346,9 +364,48 @@ function App() {
                 : "走进一段对话，先写下你的期待，再选出回应。实时看各方分数的变化，结局对照你的期待与日后风险。"}
             </p>
             <Button onClick={() => start()}>
-              {active ? "接着读" : n ? "再抽一篇" : "随机抽一篇"}{" "}
+              {active
+                ? "接着读"
+                : special
+                  ? n
+                    ? "继续下一篇"
+                    : "按顺序开始试玩"
+                  : n
+                    ? "再抽一篇"
+                    : "随机抽一篇"}{" "}
               <Icon name="arrow" />
             </Button>
+            {special && (
+              <div className="featuredList" aria-label="精选情感与关系篇目">
+                <div className="kicker">点选任意一篇直接开始</div>
+                {featured.map((fid, idx) => {
+                  const fs = story(fid);
+                  const done = h.filter((r) => r.id === fid).at(-1);
+                  const m = done ? verdict(fs, done) : undefined;
+                  const tags = guide(fs).stakes?.slice(0, 2).join(" · ");
+                  return (
+                    <button
+                      key={fid}
+                      className="featuredItem"
+                      onClick={() => startStory(fid)}
+                    >
+                      <em>{pad(idx + 1)}</em>
+                      <div className="featuredBody">
+                        <b>{fs.title}</b>
+                        {tags && <small>{tags}</small>}
+                      </div>
+                      {m !== undefined ? (
+                        <span className={"lineBadge match-" + m}>
+                          {status[m]}
+                        </span>
+                      ) : (
+                        <Icon name="next" />
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
             <div className="meter">
               {Array.from({ length: 4 }, (_, j) => (
                 <i key={j} className={j < n % 4 ? "filled" : ""} />

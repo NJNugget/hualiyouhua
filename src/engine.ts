@@ -2,6 +2,10 @@ import stories from "./stories.json";
 export type Story = (typeof stories)[number];
 export const bank = stories;
 export const version = "1.0.0";
+export const featured = [12, 9, 32, 35, 33, 36, 31, 34];
+export const special =
+  typeof import.meta.env !== "undefined" &&
+  import.meta.env.VITE_SPECIAL === "love";
 export const categories = [
   "职场关系",
   "朋友与社交",
@@ -42,6 +46,12 @@ export function shuffle<T>(items: T[]) {
   return a;
 }
 export function deal() {
+  if (special) {
+    const rest = shuffle(
+      bank.map((s) => s.id).filter((id) => !featured.includes(id)),
+    );
+    return [...featured, ...rest];
+  }
   const piles = categories.map((_, i) =>
     shuffle(bank.filter((s) => s.category === i).map((s) => s.id)),
   );
@@ -80,7 +90,7 @@ export function checkpoint(prev: Save, r: Run): Save {
     deck: history.length % bank.length === 0 ? deal() : prev.deck,
   };
 }
-export const key = "hlyh.v1";
+export const key = special ? "hlyh.love.v1" : "hlyh.v1";
 export function read(): Save {
   try {
     const p = JSON.parse(localStorage.getItem(key) || "null");
