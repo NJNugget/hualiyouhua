@@ -20,7 +20,7 @@ import {
   validGoal,
 } from "./engine";
 import { online, submit, stop } from "./feedback";
-import { guide, status, storyNames, verdict } from "./score";
+import { actorPalette, guide, status, verdict, type ActorPalette } from "./score";
 import {
   Emphasize,
   GoalPicker,
@@ -274,18 +274,18 @@ function App() {
     );
   };
   const pickingGoal = i === 0 && !validGoal(run.goal);
-  const names = storyNames(s);
+  const palette = actorPalette(s);
   const first = s.first[a[1]],
     second = s.second[a[3]];
   const ans = (k: number) => options(s, k)[a[k]];
   const pair = (text: string, reply: string, name: string) => (
     <>
       <div className="bubble me">
-        <Emphasize text={text} names={names} />
+        <Emphasize text={text} palette={palette} />
       </div>
-      <div className="speaker">{name}</div>
+      <div className={"speaker " + palette.slot(name)}>{name}</div>
       <div className="bubble">
-        <Emphasize text={reply} names={names} />
+        <Emphasize text={reply} palette={palette} />
       </div>
     </>
   );
@@ -386,6 +386,7 @@ function App() {
                 <div className="kicker">点选任意一篇直接开始</div>
                 {featured.map((fid, idx) => {
                   const fs = story(fid);
+                  const fp = actorPalette(fs);
                   const done = h.filter((r) => r.id === fid).at(-1);
                   const m = done ? verdict(fs, done) : undefined;
                   const tags = guide(fs).stakes?.slice(0, 2).join(" · ");
@@ -398,7 +399,11 @@ function App() {
                       <em>{pad(idx + 1)}</em>
                       <div className="featuredBody">
                         <b>{fs.title}</b>
-                        {tags && <small>{tags}</small>}
+                        {tags && (
+                          <small>
+                            <Emphasize text={tags} palette={fp} />
+                          </small>
+                        )}
                       </div>
                       {m !== undefined ? (
                         <span className={"lineBadge match-" + m}>
@@ -470,17 +475,21 @@ function App() {
               {i < 2 ? (
                 <>
                   <div className="context">
-                    <Emphasize text={s.setup} names={names} />
+                    <Emphasize text={s.setup} palette={palette} />
                   </div>
-                  <div className="speaker">{s.who}</div>
+                  <div className={"speaker " + palette.slot(s.who)}>
+                    {s.who}
+                  </div>
                   <div className="bubble">
-                    <Emphasize text={s.open} names={names} />
+                    <Emphasize text={s.open} palette={palette} />
                   </div>
                   {i === 1 && (
                     <>
                       <div className="pickedNote">
                         <span>你刚才选了</span>
-                        <b>「{ans(0)}」</b>
+                        <b>
+                          「<Emphasize text={ans(0)} palette={palette} />」
+                        </b>
                       </div>
                       <StepNote s={s} run={run} />
                     </>
@@ -491,13 +500,15 @@ function App() {
                   {pair(first[0], first[1], s.who)}
                   {i === 2 && <StepNote s={s} run={run} />}
                   <div className="context">
-                    <Emphasize text={s.turn} names={names} />
+                    <Emphasize text={s.turn} palette={palette} />
                   </div>
                   {i === 3 && (
                     <>
                       <div className="pickedNote">
                         <span>你刚才选了</span>
-                        <b>「{ans(2)}」</b>
+                        <b>
+                          「<Emphasize text={ans(2)} palette={palette} />」
+                        </b>
                       </div>
                       <StepNote s={s} run={run} />
                     </>
@@ -508,14 +519,20 @@ function App() {
                   {pair(second[0], second[1], s.secondWho || s.who)}
                   <StepNote s={s} run={run} />
                   <div className="context">
-                    <Emphasize text={s.last} names={names} />
+                    <Emphasize text={s.last} palette={palette} />
                   </div>
                 </>
               )}
-              <h3>{i === 0 ? s.question : titles[i]}</h3>
+              <h3>
+                <Emphasize
+                  text={i === 0 ? s.question : titles[i]}
+                  palette={palette}
+                />
+              </h3>
               <Choices
                 key={s.id + "-" + i}
                 texts={options(s, i)}
+                palette={palette}
                 pick={pick}
               />
               {i > 0 && trail}
@@ -575,7 +592,7 @@ function App() {
           <div className="content fade" key={who}>
             <h2>{quote.slice(0, clip)}</h2>
             <p>
-              <Emphasize text={quote.slice(clip)} names={names} />
+              <Emphasize text={quote.slice(clip)} palette={palette} />
             </p>
             <small>这是故事中角色的独白。现实中仍需核实对方的意图。</small>
             <Button onClick={() => go("analysis")}>看逐句解析</Button>
@@ -588,11 +605,11 @@ function App() {
           <div className="content analysis">
             <blockquote>{s.open}</blockquote>
             <p>
-              <Emphasize text={s.notes[0]} names={names} />
+              <Emphasize text={s.notes[0]} palette={palette} />
             </p>
             <blockquote>{s.turn}</blockquote>
             <p>
-              <Emphasize text={s.notes[1]} names={names} />
+              <Emphasize text={s.notes[1]} palette={palette} />
             </p>
             <section>
               <h3>回到你当时的判断</h3>
@@ -856,9 +873,11 @@ function App() {
 }
 function Choices({
   texts,
+  palette,
   pick,
 }: {
   texts: string[];
+  palette: ActorPalette;
   pick: (x: number) => void;
 }) {
   const [order] = useState(() => shuffle(texts.map((_, i) => i)));
@@ -866,7 +885,7 @@ function Choices({
     <div className="choices">
       {order.map((k) => (
         <button key={k} onClick={() => pick(k)}>
-          {texts[k]}
+          <Emphasize text={texts[k]} palette={palette} />
         </button>
       ))}
     </div>

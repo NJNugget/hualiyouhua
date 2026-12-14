@@ -311,24 +311,71 @@ export function evaluate(s: Story, r: Run): Breakdown {
   };
 }
 
-export function storyNames(s: Story): string[] {
+export type ActorSlot = "self" | "p1" | "p2" | "p3" | "p4";
+
+const paletteSlots: ActorSlot[] = ["p1", "p2", "p3", "p4"];
+
+function baseActorName(name: string) {
+  return name
+    .replace(/^[A-D]\s*·\s*/, "")
+    .split("（")[0]
+    .trim();
+}
+
+export type ActorPalette = {
+  names: string[];
+  slot: (name: string) => ActorSlot;
+};
+
+export function actorPalette(s: Story): ActorPalette {
   const item = guide(s);
-  const raw = new Set<string>();
-  const push = (name?: string) => {
+  const byBase = new Map<string, ActorSlot>();
+  const rawNames = new Set<string>();
+
+  const register = (name?: string) => {
     if (!name || name === "你") return;
-    const base = name.split("（")[0].trim();
-    if (base.length >= 2) raw.add(base);
-    if (name.length >= 2) raw.add(name);
+    const base = baseActorName(name);
+    if (base.length < 2) return;
+    if (!byBase.has(base)) {
+      const next = paletteSlots[byBase.size % paletteSlots.length];
+      byBase.set(base, next);
+    }
+    rawNames.add(base);
+    if (name.length >= 2 && !/^[A-D]\s*·/.test(name)) rawNames.add(name);
   };
-  push(s.who);
-  push(s.secondWho);
-  for (const ex of s.extra || []) push(ex[0]);
-  for (const u of item.unseen || []) push(u);
+
+  register(s.who);
+  register(s.secondWho);
+  for (const ex of s.extra || []) register(ex[0]);
+  for (const u of item.unseen || []) register(u);
   for (const list of [item.first, item.second, item.outcomes]) {
     for (const eff of list) {
-      if (eff.other) push(eff.other.name);
-      for (const o of eff.others || []) push(o.name);
+      if (eff.other) register(eff.other.name);
+      for (const o of eff.others || []) register(o.name);
     }
   }
-  return [...raw].sort((a, b) => b.length - a.length);
+
+  const names = [...rawNames].sort((a, b) => b.length - a.length);
+
+  function slot(name: string): ActorSlot {
+    if (name === "你") return "self";
+    const base = baseActorName(name);
+    const direct = byBase.get(base);
+    if (direct) return direct;
+    // Match prefix/substring against known bases (e.g. "C · 行业桌游圈口碑" -> 行业桌游圈)
+    for (const [k, v] of byBase.entries()) {
+      if (name.includes(k)) return v;
+    }
+    if (name.startsWith("A ·")) return "p1";
+    if (name.startsWith("B ·")) return "p2";
+    if (name.startsWith("C ·")) return "p3";
+    if (name.startsWith("D ·")) return "p4";
+    return "p1";
+  }
+
+  return { names, slot };
+}
+
+export function storyNames(s: Story): string[] {
+  return actorPalette(s).names;
 }

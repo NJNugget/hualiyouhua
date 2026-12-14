@@ -1,6 +1,7 @@
 import { Fragment, useState } from "react";
 import { story, options, type Story, type Run, type Goal } from "./engine";
 import {
+  actorPalette,
   basis,
   evaluate,
   guide,
@@ -8,11 +9,11 @@ import {
   signed,
   status,
   statusDetail,
-  storyNames,
   tone,
   validGoal,
   verdict,
   verdictInfo,
+  type ActorPalette,
   type Change,
   type Breakdown,
   type Round,
@@ -25,13 +26,13 @@ function escapeReg(str: string) {
 
 export function Emphasize({
   text,
-  names,
+  palette,
 }: {
   text: string;
-  names: string[];
+  palette: ActorPalette;
 }) {
   if (!text) return null;
-  const parts = ["「[^」]+」", ...names.map(escapeReg)];
+  const parts = ["「[^」]+」", ...palette.names.map(escapeReg)];
   const re = new RegExp("(" + parts.join("|") + ")", "g");
   const chunks = text.split(re);
   return (
@@ -45,9 +46,9 @@ export function Emphasize({
             </strong>
           );
         }
-        if (names.includes(chunk)) {
+        if (palette.names.includes(chunk)) {
           return (
-            <mark className="hlName" key={idx}>
+            <mark className={"hlName " + palette.slot(chunk)} key={idx}>
               {chunk}
             </mark>
           );
@@ -58,17 +59,22 @@ export function Emphasize({
   );
 }
 
-function StakeChip({ text }: { text: string }) {
+function StakeChip({ text, palette }: { text: string; palette: ActorPalette }) {
+  const slot = palette.slot(text);
   const idx = text.indexOf("（");
   if (idx > 0 && text.endsWith("）")) {
     return (
-      <span className="stakeChip">
+      <span className={"stakeChip " + slot}>
         <b>{text.slice(0, idx)}</b>
         <i>{text.slice(idx)}</i>
       </span>
     );
   }
-  return <span className="stakeChip">{text}</span>;
+  return (
+    <span className={"stakeChip " + slot}>
+      <b>{text}</b>
+    </span>
+  );
 }
 
 export function GoalPicker({
@@ -79,25 +85,25 @@ export function GoalPicker({
   onChoose: (goal: Goal) => void;
 }) {
   const item = guide(s);
-  const names = storyNames(s);
+  const palette = actorPalette(s);
   return (
     <div className="content fade">
       <div className="context">
-        <Emphasize text={s.setup} names={names} />
+        <Emphasize text={s.setup} palette={palette} />
       </div>
       {item.stakes && item.stakes.length > 0 && (
         <div className="stakesBox" aria-label="本场牵涉方与考量">
-          <div className="kicker">本场牵涉 · 不只是 1 对 1</div>
+          <div className="kicker">本场牵涉 · 不同颜色对应不同人物</div>
           <div className="stakeTags">
             {item.stakes.map((st) => (
-              <StakeChip key={st} text={st} />
+              <StakeChip key={st} text={st} palette={palette} />
             ))}
           </div>
         </div>
       )}
-      <div className="speaker">{s.who}</div>
+      <div className={"speaker " + palette.slot(s.who)}>{s.who}</div>
       <div className="bubble">
-        <Emphasize text={s.open} names={names} />
+        <Emphasize text={s.open} palette={palette} />
       </div>
       <h3>评估完利弊，这次你打算怎么布局？</h3>
       <p className="hint">
@@ -108,7 +114,7 @@ export function GoalPicker({
           <button key={i} onClick={() => onChoose(i as Goal)}>
             <em>0{i + 1}</em>
             <span>
-              <Emphasize text={g} names={names} />
+              <Emphasize text={g} palette={palette} />
             </span>
           </button>
         ))}
@@ -132,13 +138,19 @@ function Delta({ d }: { d: Change }) {
   return <span className={"delta " + tone(d.metric, d.by)}>{signed(d.by)}</span>;
 }
 
-function Movement({ round, names }: { round: Round; names: string[] }) {
+function Movement({
+  round,
+  palette,
+}: {
+  round: Round;
+  palette: ActorPalette;
+}) {
   return (
     <div className="movement">
       {round.moves.map((d) => (
         <div className="scoreline" key={d.actor + d.metric}>
           <span className="scoreLabel">
-            <span className={"actorTag" + (d.actor === "你" ? " self" : "")}>
+            <span className={"actorTag " + palette.slot(d.actor)}>
               {d.actor}
             </span>
             <span className="metricLabel">{d.metric}</span>
@@ -151,13 +163,15 @@ function Movement({ round, names }: { round: Round; names: string[] }) {
         </div>
       ))}
       <p>
-        <Emphasize text={round.reason} names={names} />
+        <Emphasize text={round.reason} palette={palette} />
       </p>
       {round.others.map((note, idx) => (
         <p className="otherNote" key={idx}>
-          <span className="actorTag">{note.name}</span>
+          <span className={"actorTag " + palette.slot(note.name)}>
+            {note.name}
+          </span>
           <span>
-            <Emphasize text={note.reason} names={names} />
+            <Emphasize text={note.reason} palette={palette} />
           </span>
         </p>
       ))}
@@ -167,73 +181,76 @@ function Movement({ round, names }: { round: Round; names: string[] }) {
 
 function Ledger({
   data,
-  names,
+  palette,
   end = false,
 }: {
   data: Breakdown;
-  names: string[];
+  palette: ActorPalette;
   end?: boolean;
 }) {
   return (
     <div className="ledger">
-      {data.actors.map((actor) => (
-        <div className="actorGroup" key={actor}>
-          <h4>
-            <span className={"actorHead" + (actor === "你" ? " self" : "")}>
-              {actor}
-            </span>
-            <span>{actor === "你" ? "的状态" : "对你的态度"}</span>
-          </h4>
-          {data.scores
-            .filter(
-              (x) =>
-                x.actor === actor &&
-                !(
-                  riskMetrics.has(x.metric) &&
-                  actor !== data.actors[1] &&
-                  x.moves.length === 0
-                ),
-            )
-            .map(({ metric, points, moves }) => {
-              const isRisk = riskMetrics.has(metric);
-              const cls = tone(metric, points - 50);
-              return (
-                <details key={metric}>
-                  <summary>
-                    <span className="metricName">{metric}</span>
-                    <span className="track" aria-hidden="true">
-                      <i
-                        className={isRisk && points > 50 ? "riskBar" : ""}
-                        style={{ width: points + "%" }}
-                      />
-                    </span>
-                    <strong>{points}</strong>
-                    <span className={"delta " + cls}>
-                      {signed(points - 50)}
-                    </span>
-                  </summary>
-                  <div className="detail">
-                    <small>{basis[metric]}</small>
-                    {moves.map((d) => (
-                      <div className="moveEntry" key={d.step}>
-                        <b>
-                          {stepNames[d.step]}　{d.from} → {d.to}（
-                          {signed(d.by)}）
-                        </b>
-                        <p>
-                          <Emphasize text={d.why} names={names} />
-                        </p>
-                      </div>
-                    ))}
-                    {!moves.length && (
-                      <p>还没有足够线索调整这一项，保留起点分 50。</p>
-                    )}
-                  </div>
-                </details>
-              );
-            })}
-        </div>
-      ))}
+      {data.actors.map((actor) => {
+        const slot = palette.slot(actor);
+        return (
+          <div className={"actorGroup " + slot} key={actor}>
+            <h4>
+              <span className={"actorHead " + slot}>{actor}</span>
+              <span>{actor === "你" ? "的状态" : "对你的态度"}</span>
+            </h4>
+            {data.scores
+              .filter(
+                (x) =>
+                  x.actor === actor &&
+                  !(
+                    riskMetrics.has(x.metric) &&
+                    actor !== data.actors[1] &&
+                    x.moves.length === 0
+                  ),
+              )
+              .map(({ metric, points, moves }) => {
+                const isRisk = riskMetrics.has(metric);
+                const cls = tone(metric, points - 50);
+                return (
+                  <details key={metric}>
+                    <summary>
+                      <span className="metricName">{metric}</span>
+                      <span className="track" aria-hidden="true">
+                        <i
+                          className={
+                            isRisk && points > 50 ? "riskBar" : slot + "Bar"
+                          }
+                          style={{ width: points + "%" }}
+                        />
+                      </span>
+                      <strong>{points}</strong>
+                      <span className={"delta " + cls}>
+                        {signed(points - 50)}
+                      </span>
+                    </summary>
+                    <div className="detail">
+                      <small>{basis[metric]}</small>
+                      {moves.map((d) => (
+                        <div className="moveEntry" key={d.step}>
+                          <b>
+                            {stepNames[d.step]}　{d.from} → {d.to}（
+                            {signed(d.by)}）
+                          </b>
+                          <p>
+                            <Emphasize text={d.why} palette={palette} />
+                          </p>
+                        </div>
+                      ))}
+                      {!moves.length && (
+                        <p>还没有足够线索调整这一项，保留起点分 50。</p>
+                      )}
+                    </div>
+                  </details>
+                );
+              })}
+          </div>
+        );
+      })}
       {end && data.unseen.length > 0 && (
         <small className="unseenNote">
           {data.unseen.join("、")}没有直接回应这条路径，不推算态度。
@@ -249,16 +266,16 @@ function Ledger({
 export function StepNote({ s, run }: { s: Story; run: Run }) {
   const data = evaluate(s, run);
   const last = data.rounds.at(-1)!;
-  const names = storyNames(s);
+  const palette = actorPalette(s);
   return (
     <aside className="stepNote" aria-label="本次分数变化">
       <div className="kicker">
         {last.private ? "你的判断 · 对方尚不知情" : "这句话带来的变化"}
       </div>
-      <Movement round={last} names={names} />
+      <Movement round={last} palette={palette} />
       <details className="allScores">
         <summary>查看各方累计分</summary>
-        <Ledger data={data} names={names} />
+        <Ledger data={data} palette={palette} />
       </details>
     </aside>
   );
@@ -266,12 +283,12 @@ export function StepNote({ s, run }: { s: Story; run: Run }) {
 
 export function GoalLine({ s, r }: { s: Story; r: Run }) {
   const g = validGoal(r.goal) ? guide(s).goals[r.goal] : undefined;
-  const names = storyNames(s);
+  const palette = actorPalette(s);
   return g ? (
     <div className="goalLine">
-      <em>本篇期待</em>
+      <em>本篇布局</em>
       <span>
-        <Emphasize text={g} names={names} />
+        <Emphasize text={g} palette={palette} />
       </span>
     </div>
   ) : null;
@@ -285,13 +302,13 @@ function Alternative({ s, r }: { s: Story; r: Run }) {
       ? undefined
       : { ...r, answers: r.answers.slice(0, 4).concat(compare) };
   const item = guide(s);
-  const names = storyNames(s);
+  const palette = actorPalette(s);
   const info = alt && verdictInfo(s, alt);
   const match = info?.level;
   return (
     <details className="compare">
       <summary>如果最后换个回应呢？</summary>
-      <small>只替换最后一步，对照同一份期待，不改动已保存记录。</small>
+      <small>只替换最后一步，对照同一个布局，不改动已保存记录。</small>
       <div className="altButtons">
         {s.ends.map(
           ([choice], j) =>
@@ -301,7 +318,7 @@ function Alternative({ s, r }: { s: Story; r: Run }) {
                 aria-pressed={j === compare}
                 onClick={() => set(j)}
               >
-                {choice}
+                <Emphasize text={choice} palette={palette} />
               </button>
             ),
         )}
@@ -318,19 +335,22 @@ function Alternative({ s, r }: { s: Story; r: Run }) {
             <div className="slipAlert compact">
               <b>过程失分</b>
               <span>
-                <Emphasize text={info.slip} names={names} />
+                <Emphasize text={info.slip} palette={palette} />
               </span>
             </div>
           )}
           <p>
-            <Emphasize text={s.ends[compare][1]} names={names} />
+            <Emphasize text={s.ends[compare][1]} palette={palette} />
           </p>
-          <Movement round={evaluate(s, alt).rounds[4]} names={names} />
+          <Movement round={evaluate(s, alt).rounds[4]} palette={palette} />
           {item.outcomes[compare].reality && (
             <div className="realityCard compact">
               <span>局势与机会核验</span>
               <p>
-                <Emphasize text={item.outcomes[compare].reality!} names={names} />
+                <Emphasize
+                  text={item.outcomes[compare].reality!}
+                  palette={palette}
+                />
               </p>
             </div>
           )}
@@ -338,13 +358,19 @@ function Alternative({ s, r }: { s: Story; r: Run }) {
             <div className="futureCard gain">
               <span>日后的益处</span>
               <p>
-                <Emphasize text={item.outcomes[compare].gain} names={names} />
+                <Emphasize
+                  text={item.outcomes[compare].gain}
+                  palette={palette}
+                />
               </p>
             </div>
             <div className="futureCard risk">
               <span>后续的风险</span>
               <p>
-                <Emphasize text={item.outcomes[compare].risk} names={names} />
+                <Emphasize
+                  text={item.outcomes[compare].risk}
+                  palette={palette}
+                />
               </p>
             </div>
           </div>
@@ -356,7 +382,7 @@ function Alternative({ s, r }: { s: Story; r: Run }) {
 
 export function Outcome({ s, r }: { s: Story; r: Run }) {
   const item = guide(s);
-  const names = storyNames(s);
+  const palette = actorPalette(s);
   const k = r.answers[4];
   const end = item.outcomes[k];
   const data = evaluate(s, r);
@@ -378,8 +404,8 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
         <div className="highlightTop">
           <small>
             {match === undefined
-              ? "整体结果 · 旧版未设期待"
-              : "整体结果 · 期待对照"}
+              ? "整体结果 · 旧版未设布局"
+              : "整体结果 · 布局对照"}
           </small>
           {match !== undefined && (
             <span className="statusPill">{status[match]}</span>
@@ -388,9 +414,9 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
         <h2>{match === undefined ? "这次的结果" : status[match]}</h2>
         {goalText && (
           <p className="goalEcho">
-            <span className="goalTag">你的期待</span>
+            <span className="goalTag">你的布局</span>
             <span>
-              <Emphasize text={goalText} names={names} />
+              <Emphasize text={goalText} palette={palette} />
             </span>
           </p>
         )}
@@ -401,18 +427,19 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
           <div className="slipAlert" role="note">
             <b>过程说错话扣分</b>
             <span>
-              <Emphasize text={info.slip} names={names} />
+              <Emphasize text={info.slip} palette={palette} />
             </span>
           </div>
         )}
         {topMoves.length > 0 && (
           <div className="highlightMetrics" aria-label="关键维度变化">
             {topMoves.map((x) => (
-              <div className="metricChip" key={x.actor + x.metric}>
+              <div
+                className={"metricChip " + palette.slot(x.actor)}
+                key={x.actor + x.metric}
+              >
                 <div className="chipHead">
-                  <span
-                    className={"actorTag" + (x.actor === "你" ? " self" : "")}
-                  >
+                  <span className={"actorTag " + palette.slot(x.actor)}>
                     {x.actor}
                   </span>
                   <span className="chipMetric">{x.metric}</span>
@@ -432,18 +459,18 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
       <h3>实际发生了什么？</h3>
       <blockquote>{s.ends[k][0]}</blockquote>
       <p>
-        <Emphasize text={s.ends[k][1]} names={names} />
+        <Emphasize text={s.ends[k][1]} palette={palette} />
       </p>
       <div className="finalImpact">
         <div className="kicker">最后一步的影响</div>
-        <Movement round={data.rounds[4]} names={names} />
+        <Movement round={data.rounds[4]} palette={palette} />
       </div>
 
       {end.reality && (
         <div className="realityCard">
           <span>局势与机会核验</span>
           <p>
-            <Emphasize text={end.reality} names={names} />
+            <Emphasize text={end.reality} palette={palette} />
           </p>
         </div>
       )}
@@ -454,13 +481,13 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
           <div className="futureCard gain">
             <span>日后的益处</span>
             <p>
-              <Emphasize text={end.gain} names={names} />
+              <Emphasize text={end.gain} palette={palette} />
             </p>
           </div>
           <div className="futureCard risk">
             <span>后续的风险</span>
             <p>
-              <Emphasize text={end.risk} names={names} />
+              <Emphasize text={end.risk} palette={palette} />
             </p>
           </div>
         </div>
@@ -469,9 +496,9 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
       <section>
         <h3>各方最终分数</h3>
         <small className="sectionHint">
-          点开任一项，回看每一步的加减原因。期待对照看实际结局，分数记录整段过程。
+          点开任一项，回看每一步的加减原因。不同颜色代表不同人物与相关方。
         </small>
-        <Ledger data={data} names={names} end />
+        <Ledger data={data} palette={palette} end />
       </section>
 
       <Alternative s={s} r={r} />
@@ -481,27 +508,43 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
 
 export function ReviewHistory({ s, r }: { s: Story; r: Run }) {
   const data = evaluate(s, r);
-  const names = storyNames(s);
+  const palette = actorPalette(s);
   return (
     <details className="timeline">
       <summary>逐步回看选择与分数变化</summary>
       {data.rounds.map((round) => (
         <section key={round.step}>
           <small>{stepNames[round.step]}</small>
-          <b>{options(s, round.step)[r.answers[round.step]]}</b>
+          <b>
+            <Emphasize
+              text={options(s, round.step)[r.answers[round.step]]}
+              palette={palette}
+            />
+          </b>
           {round.step === 1 && (
             <p className="replyQuote">
-              <span className="actorTag">{s.who}</span>“
-              <Emphasize text={s.first[r.answers[1]][1]} names={names} />”
+              <span className={"actorTag " + palette.slot(s.who)}>{s.who}</span>
+              <span>
+                “
+                <Emphasize text={s.first[r.answers[1]][1]} palette={palette} />”
+              </span>
             </p>
           )}
           {round.step === 3 && (
             <p className="replyQuote">
-              <span className="actorTag">{s.secondWho || s.who}</span>“
-              <Emphasize text={s.second[r.answers[3]][1]} names={names} />”
+              <span
+                className={"actorTag " + palette.slot(s.secondWho || s.who)}
+              >
+                {s.secondWho || s.who}
+              </span>
+              <span>
+                “
+                <Emphasize text={s.second[r.answers[3]][1]} palette={palette} />
+                ”
+              </span>
             </p>
           )}
-          <Movement round={round} names={names} />
+          <Movement round={round} palette={palette} />
         </section>
       ))}
     </details>
@@ -518,7 +561,7 @@ export function StageResult({ group }: { group: Run[] }) {
   if (!total) return null;
   return (
     <section className="stage">
-      <h3>这四篇，离期待有多近？</h3>
+      <h3>这四篇，离布局有多近？</h3>
       <div className="stageCounts">
         {[2, 1, 0].map((k) => (
           <div className={"stageBox match-" + k} key={k}>
@@ -534,7 +577,7 @@ export function StageResult({ group }: { group: Run[] }) {
             <div className="stageGoal" key={s.id}>
               <div>
                 <b>{s.title}</b>
-                <small>{g || "旧版未设期待"}</small>
+                <small>{g || "旧版未设布局"}</small>
               </div>
               <em className={m === undefined ? "flat" : "match-" + m}>
                 {m === undefined ? "—" : status[m]}
