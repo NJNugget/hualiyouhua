@@ -4,9 +4,11 @@ import {
   basis,
   evaluate,
   guide,
+  riskMetrics,
   signed,
   status,
   statusDetail,
+  tone,
   validGoal,
   verdict,
   type Change,
@@ -22,17 +24,28 @@ export function GoalPicker({
   s: Story;
   onChoose: (goal: Goal) => void;
 }) {
+  const item = guide(s);
   return (
     <div className="content fade">
       <div className="context">{s.setup}</div>
+      {item.stakes && item.stakes.length > 0 && (
+        <div className="stakesBox" aria-label="本场牵涉方与考量">
+          <div className="kicker">本场牵涉 · 不只是 1 对 1</div>
+          <div className="stakeTags">
+            {item.stakes.map((st) => (
+              <span key={st}>{st}</span>
+            ))}
+          </div>
+        </div>
+      )}
       <small>{s.who}</small>
       <div className="bubble">{s.open}</div>
-      <h3>开始前，你最期待什么样的结果？</h3>
+      <h3>开始前，你最看重什么结果？</h3>
       <p className="hint">
-        选一个你最在意的结果。答完后会对照这份期待复盘，并分析这种关系日后的益处与风险；选项不会改变人物反应。
+        除了眼前的关系，也把资源机会、旁人眼光、穿小鞋风险或你现有的其他关系一并纳入考量。答完后会对照这份期待复盘，选项不会改变人物反应。
       </p>
       <div className="choices goals">
-        {guide(s).goals.map((g, i) => (
+        {item.goals.map((g, i) => (
           <button key={i} onClick={() => onChoose(i as Goal)}>
             <em>0{i + 1}</em>
             <span>{g}</span>
@@ -40,7 +53,7 @@ export function GoalPicker({
         ))}
       </div>
       <small className="legend">
-        各方维度均从 50 起算，范围 0–100。分数只模拟故事内的互动变化，高好感不等于同意或安全。
+        各方维度均从 50 起算，范围 0–100；其中「反噬风险」越低越安全。分数只模拟故事内的互动变化，高好感不等于同意或安全。
       </small>
     </div>
   );
@@ -55,15 +68,7 @@ const stepNames = [
 ];
 
 function Delta({ d }: { d: Change }) {
-  return (
-    <span
-      className={
-        "delta " + (d.by < 0 ? "down" : d.by === 0 ? "flat" : "up")
-      }
-    >
-      {signed(d.by)}
-    </span>
-  );
+  return <span className={"delta " + tone(d.metric, d.by)}>{signed(d.by)}</span>;
 }
 
 function Movement({ round }: { round: Round }) {
@@ -82,7 +87,11 @@ function Movement({ round }: { round: Round }) {
         </div>
       ))}
       <p>{round.reason}</p>
-      {round.other && <p className="otherNote">{round.other}</p>}
+      {round.others.map((note, idx) => (
+        <p className="otherNote" key={idx}>
+          {note}
+        </p>
+      ))}
     </div>
   );
 }
@@ -103,40 +112,51 @@ function Ledger({
             {actor === "你" ? "的状态" : "对你的态度"}
           </h4>
           {data.scores
-            .filter((x) => x.actor === actor)
-            .map(({ metric, points, moves }) => (
-              <details key={metric}>
-                <summary>
-                  <span className="metricName">{metric}</span>
-                  <span className="track" aria-hidden="true">
-                    <i style={{ width: points + "%" }} />
-                  </span>
-                  <strong>{points}</strong>
-                  <span
-                    className={
-                      "delta " +
-                      (points < 50 ? "down" : points === 50 ? "flat" : "up")
-                    }
-                  >
-                    {signed(points - 50)}
-                  </span>
-                </summary>
-                <div className="detail">
-                  <small>{basis[metric]}</small>
-                  {moves.map((d) => (
-                    <div className="moveEntry" key={d.step}>
-                      <b>
-                        {stepNames[d.step]}　{d.from} → {d.to}（{signed(d.by)}）
-                      </b>
-                      <p>{d.why}</p>
-                    </div>
-                  ))}
-                  {!moves.length && (
-                    <p>还没有足够线索调整这一项，保留起点分 50。</p>
-                  )}
-                </div>
-              </details>
-            ))}
+            .filter(
+              (x) =>
+                x.actor === actor &&
+                !(
+                  riskMetrics.has(x.metric) &&
+                  actor !== data.actors[1] &&
+                  x.moves.length === 0
+                ),
+            )
+            .map(({ metric, points, moves }) => {
+              const isRisk = riskMetrics.has(metric);
+              const cls = tone(metric, points - 50);
+              return (
+                <details key={metric}>
+                  <summary>
+                    <span className="metricName">{metric}</span>
+                    <span className="track" aria-hidden="true">
+                      <i
+                        className={isRisk && points > 50 ? "riskBar" : ""}
+                        style={{ width: points + "%" }}
+                      />
+                    </span>
+                    <strong>{points}</strong>
+                    <span className={"delta " + cls}>
+                      {signed(points - 50)}
+                    </span>
+                  </summary>
+                  <div className="detail">
+                    <small>{basis[metric]}</small>
+                    {moves.map((d) => (
+                      <div className="moveEntry" key={d.step}>
+                        <b>
+                          {stepNames[d.step]}　{d.from} → {d.to}（
+                          {signed(d.by)}）
+                        </b>
+                        <p>{d.why}</p>
+                      </div>
+                    ))}
+                    {!moves.length && (
+                      <p>还没有足够线索调整这一项，保留起点分 50。</p>
+                    )}
+                  </div>
+                </details>
+              );
+            })}
         </div>
       ))}
       {end && data.unseen.length > 0 && (
@@ -145,7 +165,7 @@ function Ledger({
         </small>
       )}
       <small className="legend">
-        每项从 50 起算，满分 100。变化 5、10、15 分分别表示轻微、明显、强烈。只模拟这一段故事，分数不代表现实概率。
+        每项从 50 起算，满分 100；「反噬风险」越低越安全，其余维度越高越有利。变化 5、10、15 分分别表示轻微、明显、强烈。
       </small>
     </div>
   );
@@ -169,10 +189,11 @@ export function StepNote({ s, run }: { s: Story; run: Run }) {
 }
 
 export function GoalLine({ s, r }: { s: Story; r: Run }) {
-  return validGoal(r.goal) ? (
+  const g = validGoal(r.goal) ? guide(s).goals[r.goal] : undefined;
+  return g ? (
     <div className="goalLine">
       <em>本篇期待</em>
-      <span>{guide(s).goals[r.goal]}</span>
+      <span>{g}</span>
     </div>
   ) : null;
 }
@@ -214,6 +235,12 @@ function Alternative({ s, r }: { s: Story; r: Run }) {
           )}
           <p>{s.ends[compare][1]}</p>
           <Movement round={evaluate(s, alt).rounds[4]} />
+          {item.outcomes[compare].reality && (
+            <div className="realityCard compact">
+              <span>局势与机会核验</span>
+              <p>{item.outcomes[compare].reality}</p>
+            </div>
+          )}
           <div className="future compact">
             <div className="futureCard gain">
               <span>日后的益处</span>
@@ -236,6 +263,7 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
   const end = item.outcomes[k];
   const data = evaluate(s, r);
   const match = verdict(s, r);
+  const goalText = validGoal(r.goal) ? item.goals[r.goal] : undefined;
   const topMoves = data.scores
     .filter((x) => x.points !== 50)
     .sort((a, b) => Math.abs(b.points - 50) - Math.abs(a.points - 50))
@@ -259,10 +287,10 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
           )}
         </div>
         <h2>{match === undefined ? "这次的结果" : status[match]}</h2>
-        {validGoal(r.goal) && (
+        {goalText && (
           <p className="goalEcho">
             <span>你的期待</span>
-            {item.goals[r.goal]}
+            {goalText}
           </p>
         )}
         {match !== undefined && (
@@ -277,11 +305,7 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
                 </span>
                 <b>
                   {x.points}
-                  <i
-                    className={
-                      "delta " + (x.points < 50 ? "down" : "up")
-                    }
-                  >
+                  <i className={"delta " + tone(x.metric, x.points - 50)}>
                     {signed(x.points - 50)}
                   </i>
                 </b>
@@ -298,6 +322,13 @@ export function Outcome({ s, r }: { s: Story; r: Run }) {
         <div className="kicker">最后一步的影响</div>
         <Movement round={data.rounds[4]} />
       </div>
+
+      {end.reality && (
+        <div className="realityCard">
+          <span>局势与机会核验</span>
+          <p>{end.reality}</p>
+        </div>
+      )}
 
       <section className="future">
         <h3>形成这种关系后，日后会怎样？</h3>
@@ -372,19 +403,20 @@ export function StageResult({ group }: { group: Run[] }) {
         ))}
       </div>
       <div className="stageList">
-        {results.map(({ s, r, m }) => (
-          <div className="stageGoal" key={s.id}>
-            <div>
-              <b>{s.title}</b>
-              <small>
-                {validGoal(r.goal) ? guide(s).goals[r.goal] : "旧版未设期待"}
-              </small>
+        {results.map(({ s, r, m }) => {
+          const g = validGoal(r.goal) ? guide(s).goals[r.goal] : undefined;
+          return (
+            <div className="stageGoal" key={s.id}>
+              <div>
+                <b>{s.title}</b>
+                <small>{g || "旧版未设期待"}</small>
+              </div>
+              <em className={m === undefined ? "flat" : "match-" + m}>
+                {m === undefined ? "—" : status[m]}
+              </em>
             </div>
-            <em className={m === undefined ? "flat" : "match-" + m}>
-              {m === undefined ? "—" : status[m]}
-            </em>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

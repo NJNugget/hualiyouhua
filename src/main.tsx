@@ -393,7 +393,11 @@ function App() {
           {header(
             s.title,
             "home",
-            (retry ? "重玩 " : "") + (pickingGoal ? "期待" : i + 1 + "/5"),
+            pickingGoal
+              ? retry
+                ? "重玩"
+                : "期待"
+              : (retry ? "重玩 " : "") + (i + 1) + "/5",
           )}
           {pickingGoal ? (
             <GoalPicker s={s} onChoose={chooseGoal} />
@@ -669,7 +673,10 @@ function App() {
           <select
             aria-label="指定故事"
             value={did}
-            onChange={(e) => setDid(Number(e.target.value))}
+            onChange={(e) => {
+              setDid(Number(e.target.value));
+              setDgoal(0);
+            }}
           >
             {bank.map((x) => (
               <option key={x.id} value={x.id}>

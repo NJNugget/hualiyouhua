@@ -11,7 +11,17 @@ import {
   validGoal,
   type Goal,
 } from "../src/engine";
-import { evaluate, guide, verdict, status } from "../src/score";
+import {
+  evaluate,
+  guide,
+  verdict,
+  status,
+  mine,
+  theirs,
+  tone,
+} from "../src/score";
+
+const allMetrics = new Set([...mine, ...theirs]);
 
 test("10000 decks meet group, placement and coverage constraints", () => {
   for (let n = 0; n < 10000; n++) {
@@ -25,19 +35,28 @@ test("10000 decks meet group, placement and coverage constraints", () => {
   }
 });
 
-test("all 5832 paths with reactions, endings, goals, scores and future analysis", () => {
+test("risk-inverted metrics report rising risk as negative tone", () => {
+  assert.equal(tone("反噬风险", 15), "down");
+  assert.equal(tone("反噬风险", -10), "up");
+  assert.equal(tone("反噬风险", 0), "flat");
+  assert.equal(tone("资源与机会", 10), "up");
+  assert.equal(tone("外部口碑", -15), "down");
+});
+
+test("all 5832 paths with reactions, endings, goals, multi-party scores and reality checks", () => {
   assert.equal(new Set(bank.map((s) => s.title)).size, 36);
   let count = 0;
   for (const s of bank) {
     const g = guide(s);
     assert.ok(g, `missing review entry for story ${s.id}`);
     assert.equal(g.title, s.title);
-    assert.equal(new Set(g.goals).size, 3);
+    assert.ok(g.goals.length === 3 || g.goals.length === 4);
+    assert.equal(new Set(g.goals).size, g.goals.length);
     assert.equal(g.first.length, 3);
     assert.equal(g.second.length, 3);
     assert.equal(g.outcomes.length, 3);
     for (const o of g.outcomes) {
-      assert.equal(o.match.length, 3);
+      assert.equal(o.match.length, g.goals.length);
       assert.ok(o.match.every((m) => m === 0 || m === 1 || m === 2));
       assert.ok(o.gain.length > 0 && o.risk.length > 0);
     }
@@ -60,14 +79,15 @@ test("all 5832 paths with reactions, endings, goals, scores and future analysis"
         assert.ok(bd.actors.includes("你"));
         assert.ok(bd.actors.includes(s.who));
         for (const sc of bd.scores) {
+          assert.ok(allMetrics.has(sc.metric), `unknown metric ${sc.metric}`);
           assert.ok(sc.points >= 0 && sc.points <= 100);
           for (const mv of sc.moves) {
             assert.equal(mv.from + mv.by, mv.to);
             assert.ok(mv.why.length > 0);
           }
         }
-        for (const goal of [0, 1, 2] as Goal[]) {
-          const v = verdict(s, { ...run, goal });
+        for (let gi = 0; gi < g.goals.length; gi++) {
+          const v = verdict(s, { ...run, goal: gi as Goal });
           assert.ok(v !== undefined && Boolean(status[v]));
         }
         count++;
@@ -83,6 +103,30 @@ test("all 5832 paths with reactions, endings, goals, scores and future analysis"
     walk([]);
   }
   assert.equal(count, 5832);
+});
+
+test("upgraded multi-stakeholder stories expose stakes, 4 goals, and multi-party impacts", () => {
+  for (const id of [9, 12, 31, 32, 33, 34, 35, 36]) {
+    const s = story(id);
+    const g = guide(s);
+    assert.ok(g.stakes && g.stakes.length >= 3, `story ${id} missing stakes`);
+    assert.equal(g.goals.length, 4, `story ${id} should have 4 goals`);
+    assert.ok(
+      g.outcomes.every((o) => Boolean(o.reality)),
+      `story ${id} missing reality verification`,
+    );
+  }
+  // Verify Haoran (#12) tracks 周临 and 行业桌游圈 as well as 浩然 and 你
+  const h = evaluate(story(12), {
+    id: 12,
+    goal: 1,
+    answers: [0, 1, 1, 0, 2],
+    share: false,
+  });
+  assert.ok(h.actors.includes("周临"));
+  assert.ok(h.actors.includes("行业桌游圈"));
+  assert.ok(h.scores.some((x) => x.metric === "资源与机会"));
+  assert.ok(h.scores.some((x) => x.metric === "反噬风险"));
 });
 
 test("multiple cycles, goal preservation and stage summaries", () => {

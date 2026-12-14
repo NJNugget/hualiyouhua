@@ -114,9 +114,21 @@ try {
       assert.equal(await p.locator(".line").count(), 5);
       assert.deepEqual(requests, []);
 
-      // Debug mode
+      // Debug mode: inspect upgraded Haoran (#12) multi-stakeholder flow + #31 extras
       await p.goto("about:blank");
       await p.goto(url + "#debug");
+      await p.getByLabel("指定故事").selectOption("12");
+      await p.getByText("跳至 0 · 选择本篇期待").click();
+      await p.locator(".stakesBox").waitFor();
+      await fits();
+      if (name === "chromium") await capture("haoran-goal");
+      await p.locator(".choices.goals button").nth(1).click();
+      for (let i = 0; i < 5; i++)
+        await p.locator(".choices button").first().click();
+      await p.locator(".realityCard").waitFor();
+      await fits();
+      if (name === "chromium") await capture("haoran-outcome");
+      await btn("返回");
       await p.getByLabel("指定故事").selectOption("31");
       await p.getByLabel("本篇期待").selectOption("2");
       await p.getByText("跳至 4", { exact: false }).click();

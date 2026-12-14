@@ -18,9 +18,9 @@ export const titles = [
   "现在，你会怎么做？",
 ];
 export const story = (id: number) => bank[id - 1];
-export type Goal = 0 | 1 | 2;
+export type Goal = 0 | 1 | 2 | 3;
 export const validGoal = (x: unknown): x is Goal =>
-  x === 0 || x === 1 || x === 2;
+  x === 0 || x === 1 || x === 2 || x === 3;
 export type Run = {
   id: number;
   answers: number[];

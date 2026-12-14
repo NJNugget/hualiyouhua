@@ -3,24 +3,27 @@ import book from "./review.json";
 
 export { validGoal, type Goal };
 
-type StepEffect = {
-  change: Record<string, number | undefined>;
-  reason: string;
-};
-type OtherEffect = {
+export type OtherEffect = {
   name: string;
   metric: string;
   by: number;
   reason: string;
 };
+type StepEffect = {
+  change: Record<string, number | undefined>;
+  reason: string;
+  other?: OtherEffect;
+  others?: OtherEffect[];
+};
 type OutcomeEffect = StepEffect & {
   match: number[];
   gain: string;
   risk: string;
-  other?: OtherEffect;
+  reality?: string;
 };
 type ReviewEntry = {
   title: string;
+  stakes?: string[];
   goals: string[];
   first: StepEffect[];
   second: StepEffect[];
@@ -40,11 +43,28 @@ export const statusDetail = [
 
 export function verdict(s: Story, r: Run) {
   if (!validGoal(r.goal) || r.answers.length !== 5) return;
-  return guide(s).outcomes[r.answers[4]].match[r.goal] as 0 | 1 | 2;
+  const m = guide(s).outcomes[r.answers[4]].match[r.goal];
+  if (m === undefined) return;
+  return m as 0 | 1 | 2;
 }
 
-export const mine = ["表达清晰度", "选择余地", "判断开放度", "线索相关度"];
-export const theirs = ["好感", "合作意愿", "继续接触意愿"];
+export const mine = [
+  "表达清晰度",
+  "选择余地",
+  "资源与机会",
+  "外部口碑",
+  "判断开放度",
+  "线索相关度",
+];
+export const theirs = ["好感", "合作意愿", "继续接触意愿", "反噬风险"];
+export const optionalMetrics = new Set(["资源与机会", "外部口碑", "反噬风险"]);
+export const riskMetrics = new Set(["反噬风险"]);
+
+export function tone(metric: string, diff: number): "up" | "down" | "flat" {
+  if (diff === 0) return "flat";
+  if (riskMetrics.has(metric)) return diff > 0 ? "down" : "up";
+  return diff > 0 ? "up" : "down";
+}
 
 export type Change = {
   actor: string;
@@ -65,7 +85,7 @@ export type Round = {
   step: number;
   reason: string;
   moves: Change[];
-  other?: string;
+  others: string[];
   private: boolean;
 };
 export type Breakdown = {
@@ -73,20 +93,27 @@ export type Breakdown = {
   scores: Score[];
   actors: string[];
   unseen: string[];
+  activeOptional: Set<string>;
 };
 
 export const signed = (n: number) =>
   n > 0 ? "+" + n : n < 0 ? "−" + -n : "持平";
 
 export const basis: Record<string, string> = {
-  好感: "此刻互动是否让对方感到亲近或受到尊重。",
-  合作意愿: "对方是否愿意和你一起把眼下的事做下去。",
+  好感: "此刻互动是否让对方感到亲近、信任或受到尊重。",
+  合作意愿: "对方是否愿意把资源、机会或眼下的事继续和你做下去。",
   继续接触意愿:
     "对方是否更可能主动延续这段联系。频繁联系也可能来自自身利益。",
-  表达清晰度: "对方能否从你的话里听懂你想做什么、拒绝什么。",
-  选择余地: "你是否仍能核实信息、改变安排或退出。",
+  反噬风险:
+    "对方因丢面子、预期落空或觉得被利用，而在圈子里穿小鞋、传闲话或切断你人脉的风险（越高越危险）。",
+  表达清晰度: "对方能否从你的话里听懂你的立场、条件与边界。",
+  选择余地: "你是否仍能核实信息、灵活进退或体面退出。",
+  资源与机会:
+    "你是否辨别并保住了对方或圈子手里真正有价值的资源、信息与机会（一刀切虽安全，但也可能直接放弃可用渠道）。",
+  外部口碑:
+    "旁观者、共同圈子或你在意的其他关系对你的观感与信任度（含流言、人情账与站队风险）。",
   判断开放度: "你给不同解释留下多少空间。暂缓判断也有错过时机的代价。",
-  线索相关度: "你优先核实的事能否影响下一步选择。",
+  线索相关度: "你优先核实的事能否辨别真伪或直接影响下一步选择。",
 };
 
 function thought(s: Story, index: number, answer: number): StepEffect {
@@ -118,17 +145,41 @@ function thought(s: Story, index: number, answer: number): StepEffect {
   };
 }
 
+function collectOptional(item: ReviewEntry): Set<string> {
+  const used = new Set<string>();
+  const scan = (eff: StepEffect) => {
+    for (const m of Object.keys(eff.change)) {
+      if (optionalMetrics.has(m)) used.add(m);
+    }
+    const list = [
+      ...(eff.other ? [eff.other] : []),
+      ...(eff.others || []),
+    ];
+    for (const o of list) {
+      if (optionalMetrics.has(o.metric)) used.add(o.metric);
+    }
+  };
+  item.first.forEach(scan);
+  item.second.forEach(scan);
+  item.outcomes.forEach(scan);
+  return used;
+}
+
 // Always reconstruct from the answer path. Display order and chosen goal never affect character reactions.
 export function evaluate(s: Story, r: Run): Breakdown {
   const item = guide(s);
   const scores: Score[] = [];
   const actors: string[] = [];
+  const activeOptional = collectOptional(item);
 
   function add(actor: string) {
     if (actors.includes(actor)) return;
     actors.push(actor);
-    for (const metric of actor === "你" ? mine : theirs)
+    const list = actor === "你" ? mine : theirs;
+    for (const metric of list) {
+      if (optionalMetrics.has(metric) && !activeOptional.has(metric)) continue;
       scores.push({ actor, metric, points: 50, moves: [] });
+    }
   }
 
   add("你");
@@ -136,7 +187,7 @@ export function evaluate(s: Story, r: Run): Breakdown {
 
   const rounds = r.answers.map((choice, step) => {
     const inner = step === 0 || step === 2;
-    const effect = inner
+    const effect: StepEffect = inner
       ? thought(s, step, choice)
       : step === 1
         ? item.first[choice]
@@ -153,9 +204,13 @@ export function evaluate(s: Story, r: Run): Breakdown {
       why: string,
     ) {
       add(target);
-      const score = scores.find(
+      let score = scores.find(
         (x) => x.actor === target && x.metric === metric,
-      )!;
+      );
+      if (!score) {
+        score = { actor: target, metric, points: 50, moves: [] };
+        scores.push(score);
+      }
       const from = score.points;
       const to = Math.min(100, Math.max(0, from + by));
       const move: Change = {
@@ -174,17 +229,29 @@ export function evaluate(s: Story, r: Run): Breakdown {
 
     for (const [metric, by] of Object.entries(effect.change)) {
       if (by === undefined) continue;
-      change(mine.includes(metric) ? "你" : actor, metric, Number(by), effect.reason);
+      change(
+        mine.includes(metric) ? "你" : actor,
+        metric,
+        Number(by),
+        effect.reason,
+      );
     }
 
-    const other = step === 4 ? item.outcomes[choice].other : undefined;
-    if (other) change(other.name, other.metric, other.by, other.reason);
+    const extraList = [
+      ...(effect.other ? [effect.other] : []),
+      ...(effect.others || []),
+    ];
+    const others: string[] = [];
+    for (const o of extraList) {
+      change(o.name, o.metric, o.by, o.reason);
+      if (!others.includes(o.reason)) others.push(o.reason);
+    }
 
     return {
       step,
       reason: effect.reason,
       moves,
-      other: other?.reason,
+      others,
       private: inner,
     };
   });
@@ -194,5 +261,6 @@ export function evaluate(s: Story, r: Run): Breakdown {
     actors,
     rounds,
     unseen: (item.unseen || []).filter((name) => !actors.includes(name)),
+    activeOptional,
   };
 }
