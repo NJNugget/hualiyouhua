@@ -73,7 +73,7 @@ export function deal() {
 export const fresh = (): Save => ({ deck: deal(), history: [], mode: null });
 export function options(s: Story, i: number) {
   return [
-    s.hypotheses.concat("先不下结论，两种动机也可能同时存在。"),
+    s.hypotheses,
     s.first.map((x) => x[0]),
     s.clues,
     s.second.map((x) => x[0]),
@@ -123,16 +123,16 @@ export function summary(group: Run[]) {
         name: story(r.id).title,
         answer: options(story(r.id), k)[r.answers[k]],
       }));
-  const held = gather(0, (r) => r.answers[0] === 2),
+  const held = gather(0, (r) => r.answers[0] === (story(r.id).openRead ?? 2)),
     evidence = gather(2, (r) => r.answers[2] === story(r.id).evidence),
     clear = gather(3, (r) => r.answers[3] === 1);
   return [
     [
       "动机与判断",
-      held.length + " 次先保留了两种解释。",
+      held.length + " 次在开场就兼顾了多方视角与利弊。",
       held.length > 1
-        ? "下一步可以给猜想加一个条件。对方出现什么举动，你才会改变判断？"
-        : "有初步判断后，试着再找一种解释，尤其留意哪些细节能推翻最初的猜测。",
+        ? "你习惯把人、局势和代价放在一起看。下一步可以给猜想加一个核验动作：对方做出什么反应，你会立刻调整布局？"
+        : "有初步判断后，试着多看一眼第三方观感或自身退路，别让单一猜测把后面的应对锁死。",
       held[0] || gather(0, () => true)[0],
     ],
     [

@@ -31,6 +31,7 @@ type ReviewEntry = {
   stakes?: string[];
   goals: string[];
   goalChecks?: (GoalCheck | null)[];
+  reads?: StepEffect[];
   first: StepEffect[];
   second: StepEffect[];
   outcomes: OutcomeEffect[];
@@ -163,14 +164,15 @@ export const basis: Record<string, string> = {
 
 function thought(s: Story, index: number, answer: number): StepEffect {
   if (index === 0) {
-    const open = answer === 2;
+    const custom = guide(s).reads?.[answer];
+    if (custom) return custom;
+    const open = answer === (s.openRead ?? 2);
     return {
       change: { 判断开放度: open ? 10 : -5 },
-      reason: open
-        ? "你给两种解释都留了位置。好处是能随下一句修正判断，代价是暂时还没有行动方向。"
-        : "你先沿着「" +
-          s.hypotheses[answer] +
-          "」这条线想，注意力更集中。别急着排除另一个可能，也留意与直觉不符的回应。",
+      reason:
+        "你先沿着「" +
+        s.hypotheses[answer] +
+        "」这条线切入，注意力更集中。接下来可以用实际回应检验这个判断是否站得住脚。",
     };
   }
   const sound = s.evidence === answer;
@@ -204,6 +206,7 @@ function collectOptional(item: ReviewEntry): Set<string> {
       if (optionalMetrics.has(o.metric)) used.add(o.metric);
     }
   };
+  item.reads?.forEach(scan);
   item.first.forEach(scan);
   item.second.forEach(scan);
   item.outcomes.forEach(scan);

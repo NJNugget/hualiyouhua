@@ -51,6 +51,12 @@ test("all 5832 paths with reactions, endings, goals, multi-party scores and real
     const g = guide(s);
     assert.ok(g, `missing review entry for story ${s.id}`);
     assert.equal(g.title, s.title);
+    assert.equal(s.hypotheses.length, 3, `story ${s.id} should have 3 concrete hypotheses`);
+    assert.ok(
+      s.hypotheses.every((h) => !h.includes("先不下结论")),
+      `story ${s.id} still uses formulaic hypothesis`,
+    );
+    assert.equal(g.reads?.length, 3, `story ${s.id} should have 3 tailored reads`);
     assert.ok(g.goals.length === 3 || g.goals.length === 4);
     assert.equal(new Set(g.goals).size, g.goals.length);
     assert.equal(g.first.length, 3);
